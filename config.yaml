@@ -1,0 +1,53 @@
+extensions:
+  health_check:
+
+receivers:
+  windowseventlog/application:
+    channel: Application
+  windowseventlog/system:
+    channel: System
+  windowseventlog/security:
+    channel: Security
+
+processors:
+  batch:
+    timeout: 1s
+    send_batch_size: 1024
+  resource:
+    attributes:
+      - key: service.name
+        value: "windows-events"
+        action: upsert
+      - key: deployment.environment
+        value: "production"
+        action: upsert
+  transform/logs-streams:
+    log_statements:
+      - context: resource
+        statements:
+          - set(attributes["elasticsearch.index"], "logs")
+
+exporters:
+  otlp/elastic:
+    endpoint: https://c09e2f6eebd849b3807d9cd8921d388e.ingest.us-east-1.aws.elastic.cloud:443
+    headers:
+      Authorization: "ApiKey YOUR_API_KEY_HERE"
+
+  debug:
+    verbosity: basic
+
+service:
+  extensions: [health_check]
+  pipelines:
+    logs:
+      receivers:
+        - windowseventlog/application
+        - windowseventlog/system
+        - windowseventlog/security
+      processors:
+        - resource
+        - transform/logs-streams
+        - batch
+      exporters:
+        - otlp/elastic
+        - debug
